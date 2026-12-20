@@ -96,13 +96,16 @@ final class RadioReadings {
                 boolean selected=b.getBoolean("selected"), enabled=b.getBoolean("enabled");
                 boolean fallback=b.getBoolean("fallback"), connected=b.getBoolean("connected");
                 boolean confirmed=b.getBoolean("confirmed");
+                boolean mockMarker=b.getBoolean("mockMarker",true);
                 configFields="available=true selected="+selected+" enabled="+enabled+" fallback="+fallback
-                        +" connected="+connected+" confirmed="+confirmed;
+                        +" connected="+connected+" confirmed="+confirmed+" mockMarker="+mockMarker;
                 if(!selected) text="未选中探针";
                 else {
-                    text=enabled ? "已开启"+(fallback ? "（允许无定位时模拟）" : "") : "已关闭";
+                    text=enabled ? "已开启"+(fallback ? (mockMarker ? "（允许无定位时模拟，带标记）" : "（允许无定位时模拟，隐藏标记）") : "") : "已关闭";
                     text+=!connected ? " · 未连接" : confirmed ? " · 已同步" : " · 等待同步";
-                    if (enabled) text+="\n信号台修改已有位置的坐标时，可能没有模拟标记。";
+                    if(enabled && fallback && !mockMarker)
+                        text+="\n补发位置不带 Android 或信号台标记，探针会把它当作未标记位置，无法识别来源。";
+                    if(enabled) text+="\n改写已有位置时不会增加或清除其模拟标记。";
                 }
             }
         } catch (RuntimeException ignored) { }
