@@ -35,10 +35,13 @@ public final class MainActivity extends Activity {
     final Handler main = new Handler(Looper.getMainLooper());
     private RadioReadings radio;
     private SensorPanel sensors;
-    private boolean foreground, selftest, sensorTab;
+    private NetworkPanel network;
+    private boolean foreground, selftest;
+    private static final int RADIO=0, SENSORS=1, NETWORK=2;
+    private int tab;
     private TextView status, samples;
-    private Button grant, toggle, tabRadio, tabSensors;
-    private ScrollView radioPage, sensorPage;
+    private Button grant, toggle, tabRadio, tabSensors, tabNetwork;
+    private ScrollView radioPage, sensorPage, networkPage;
     private LinearLayout signals;
     private String gpsSample, wifiSample, bleSample;
     private long ticks;
@@ -47,7 +50,7 @@ public final class MainActivity extends Activity {
             if (!foreground) return;
             if (selftest) readSamples();
             else radio.refresh();
-            sensors.render(sensorTab);
+            sensors.render(tab==SENSORS);
             status.setText((selftest ? "固定样本自检" : "前台采集") + "   ·   "
                     + sensors.summary());
             main.postDelayed(this, 750);
@@ -81,10 +84,12 @@ public final class MainActivity extends Activity {
         page.addView(head);
         LinearLayout tabs=row();
         tabs.setPadding(dp(16),dp(4),dp(16),dp(4));
-        tabRadio=button("定位与无线",v->selectTab(false));
-        tabSensors=button("传感器",v->selectTab(true));
+        tabRadio=button("定位与无线",v->selectTab(RADIO));
+        tabSensors=button("传感器",v->selectTab(SENSORS));
+        tabNetwork=button("网络与基站",v->selectTab(NETWORK));
         tabs.addView(tabRadio,weight());
         tabs.addView(tabSensors,weight());
+        tabs.addView(tabNetwork,weight());
         page.addView(tabs);
 
         radioPage=new ScrollView(this);
@@ -108,24 +113,36 @@ public final class MainActivity extends Activity {
         page.addView(sensorPage,new LinearLayout.LayoutParams(-1,0,1));
         sensors=new SensorPanel(this,rows);
         tabSensors.setText("传感器  "+sensors.size());
-        selectTab(false);
+        networkPage=new ScrollView(this);
+        LinearLayout details=column();
+        details.setPadding(dp(12),0,dp(12),dp(16));
+        networkPage.addView(details);
+        page.addView(networkPage,new LinearLayout.LayoutParams(-1,0,1));
+        network=new NetworkPanel(this,details);
+        // An exported Activity's Intent may open the page, never trigger a network request.
+        selectTab(getIntent().getBooleanExtra("networkcheck",false) ? NETWORK : RADIO);
         setContentView(page);
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent.hasExtra("selftest") || intent.hasExtra("locationcheck")) {
+        if (intent.getBooleanExtra("networkcheck",false)) {
+            selectTab(NETWORK);
+        } else if (intent.hasExtra("selftest") || intent.hasExtra("locationcheck")) {
             switchTest(intent.getBooleanExtra("selftest",false));
-            selectTab(false);
+            selectTab(RADIO);
         }
     }
-    private void selectTab(boolean sensor) {
-        sensorTab=sensor;
-        sensorPage.setVisibility(sensor ? View.VISIBLE : View.GONE);
-        radioPage.setVisibility(sensor ? View.GONE : View.VISIBLE);
-        colorButton(tabRadio,!sensor);
-        colorButton(tabSensors,sensor);
+    private void selectTab(int next) {
+        tab=next;
+        sensorPage.setVisibility(tab==SENSORS ? View.VISIBLE : View.GONE);
+        radioPage.setVisibility(tab==RADIO ? View.VISIBLE : View.GONE);
+        networkPage.setVisibility(tab==NETWORK ? View.VISIBLE : View.GONE);
+        colorButton(tabRadio,tab==RADIO);
+        colorButton(tabSensors,tab==SENSORS);
+        colorButton(tabNetwork,tab==NETWORK);
+        network.setActive(foreground && tab==NETWORK);
     }
     private void switchTest(boolean enable) {
         selftest=enable;
@@ -146,6 +163,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         foreground=true;
+        network.setActive(tab==NETWORK);
         grant.setVisibility(missing().isEmpty() ? View.GONE : View.VISIBLE);
         activateMode();
         sensors.start();
@@ -153,6 +171,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onPause() {
         foreground=false;
+        network.setActive(false);
         main.removeCallbacks(tick);
         radio.stop();
         sensors.stop();
@@ -216,6 +235,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void dump(String prefix,FileDescriptor fd,PrintWriter out,String[] args) {
         out.println(prefix+"PROBE_STATUS active="+foreground+" selftest="+selftest+" ticks="+ticks);
+        if (network!=null) out.println(prefix+"PROBE_NETWORK "+network.status());
         if (sensors!=null) out.println(prefix+"PROBE_SENSORS "+sensors.counts());
         if (selftest) {
             out.println(prefix+"PROBE_GPS "+gpsSample);

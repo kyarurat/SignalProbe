@@ -23,6 +23,9 @@ final class LocationProbe {
     private LocationListener listener;
     private boolean foreground, automatic, stopped;
     private int afterStop, unexpected;
+    private boolean checkCancellation;
+    private int cancelRequests, cancelNotifications, cancelledCallbacks;
+    private final Runnable cancelCheck=this::checkCancelledRequest;
     private final Runnable poll=new Runnable() {
         @Override public void run() {
             if (!foreground || !automatic) return;
@@ -315,13 +318,28 @@ final class LocationProbe {
         stopped=false;
         afterStop=unexpected=0;
         automatic=app.getIntent().getBooleanExtra("locationcheck",false);
+        checkCancellation=automatic && app.getIntent().getBooleanExtra("cancelcheck",false);
+        cancelRequests=cancelNotifications=cancelledCallbacks=0;
         listener=createListener();
         gps.start(); network.start();
         if(automatic) {
             app.main.post(poll);
+            if(checkCancellation)app.main.postDelayed(cancelCheck,2500);
             int seconds=app.getIntent().getIntExtra("stopupdates",0);
             if (seconds>0) app.main.postDelayed(unregister,seconds*1000L);
         }
+    }
+    // Only for the explicit ADB regression. This request must not feed the UI or detection history.
+    private void checkCancelledRequest() {
+        if(!foreground || !gps.registered || Build.VERSION.SDK_INT<30)return;
+        CancellationSignal token=new CancellationSignal();
+        token.setOnCancelListener(()->cancelNotifications++);
+        try {
+            lm.getCurrentLocation("gps",token,app.getMainExecutor(),ignored->cancelledCallbacks++);
+            cancelRequests++;
+        } catch(RuntimeException unavailable) {
+            // Zero successful requests must fail the test, even when there are no callbacks.
+        } finally { token.cancel(); }
     }
     void check() {
         if(!foreground) return;
@@ -343,6 +361,7 @@ final class LocationProbe {
     void stop() {
         foreground=false;
         app.main.removeCallbacks(poll);
+        app.main.removeCallbacks(cancelCheck);
         app.main.removeCallbacks(unregister);
         removeUpdates();
         listener=null;
@@ -363,6 +382,8 @@ final class LocationProbe {
     }
     void dump(String prefix,PrintWriter out) {
         out.println(prefix+"PROBE_MOCK "+detection().info());
+        if(checkCancellation)out.println(prefix+"PROBE_CANCEL requests="+cancelRequests
+                +" notifications="+cancelNotifications+" callbacks="+cancelledCallbacks);
         gps.dump(prefix,out);
         network.dump(prefix,out);
     }
