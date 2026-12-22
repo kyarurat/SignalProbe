@@ -4,6 +4,8 @@
 
 打开信号探针就能看。它把一个普通 Android 应用能读到的位置、附近的 Wi-Fi 和蓝牙广播、手机传感器读数放在一起。Android 9 起可用，不用 Root，也不用装 LSPosed。
 
+[反馈故障](https://github.com/kyarurat/SignalProbe/issues/new?template=01-bug.yml) · [功能建议](https://github.com/kyarurat/SignalProbe/issues/new?template=02-feature.yml) · [使用求助](https://github.com/kyarurat/SignalProbe/issues/new?template=03-question.yml)
+
 信号探针本身不需要高德 Key。想用高德定位或地图选点，请按[信号台的说明](https://github.com/kyarurat/SignalLab#高德定位和地图选点)自行编译签名、申请 Android Key。申请时填信号台的包名和签名证书 SHA-1，Key 也只填在信号台里。
 
 ## 怎么看

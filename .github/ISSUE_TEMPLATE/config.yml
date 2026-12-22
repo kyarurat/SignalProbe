@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 查看信号探针使用说明
+    url: https://github.com/kyarurat/SignalProbe#readme
+    about: 先看看怎么读卫星状态、分析定位波动和运行固定样本自检。
+  - name: 去信号台反馈
+    url: https://github.com/kyarurat/SignalLab/issues/new/choose
+    about: 想反馈作用域、模拟配置、地图选点或快照回放？请到信号台反馈。
