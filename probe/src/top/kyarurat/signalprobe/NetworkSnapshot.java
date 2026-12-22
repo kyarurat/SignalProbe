@@ -112,18 +112,16 @@ final class NetworkSnapshot {
         if(observations==null)return "unavailable";
         JSONArray items=out.getJSONArray("items");
         Set<String> serving=new LinkedHashSet<>();
-        // Keep the registered cells first, including on dual-radio devices.
-        for(boolean registered:new boolean[]{true,false}) {
-            for(CellInfo info:observations) {
-                if(items.length()>=MAX_CELLS)break;
-                if(info==null || info.isRegistered()!=registered)continue;
-                try {
-                    JSONObject row=cell(info);
-                    if(row==null)continue;
-                    items.put(row);
-                    if(registered)serving.add(row.getString("type"));
-                } catch(RuntimeException ignored) { /* Ignore a malformed modem entry. */ }
-            }
+        // Keep the order returned to this app, including multiple cells of one RAT.
+        for(CellInfo info:observations) {
+            if(items.length()>=MAX_CELLS)break;
+            if(info==null)continue;
+            try {
+                JSONObject row=cell(info);
+                if(row==null)continue;
+                items.put(row);
+                if(info.isRegistered())serving.add(row.getString("type"));
+            } catch(RuntimeException ignored) { /* Ignore a malformed modem entry. */ }
         }
         if(!serving.isEmpty())out.put("radio",String.join("/",serving));
         return items.length()>0?"ok":"empty";

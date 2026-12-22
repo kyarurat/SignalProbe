@@ -7,7 +7,6 @@ import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanResult;
 import android.location.GnssStatus;
 import android.location.LocationManager;
-import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -90,19 +89,22 @@ final class RadioReadings {
         String text="不可用";
         configFields="available=false";
         try {
-            Bundle b=app.getContentResolver().call(Uri.parse("content://top.kyarurat.signallab.control/session"),
-                    "probeStatus",null,null);
+            Bundle b=Controller.read(app,"probeStatus");
             if(b!=null && b.containsKey("selected")) {
                 boolean selected=b.getBoolean("selected"), enabled=b.getBoolean("enabled");
                 boolean fallback=b.getBoolean("fallback"), connected=b.getBoolean("connected");
                 boolean confirmed=b.getBoolean("confirmed");
                 boolean mockMarker=b.getBoolean("mockMarker",true);
+                ProfileSource profile=new ProfileSource(b.getString("profileMode"),b.getInt("sharedSlot"),b.getInt("slot"));
                 configFields="available=true selected="+selected+" enabled="+enabled+" fallback="+fallback
-                        +" connected="+connected+" confirmed="+confirmed+" mockMarker="+mockMarker;
-                if(!selected) text="未选中探针";
+                        +" connected="+connected+" confirmed="+confirmed+" mockMarker="+mockMarker
+                        +(selected?" "+profile.diagnostic()+" slot="+profile.slot+" revision="+b.getLong("revision",-1):"");
+                if(!selected) text=!b.getBoolean("scopeMode")?"未选中探针":
+                    b.getBoolean("scopeReady")?"探针未加入作用域":"信号台等待 LSPosed 连接";
                 else {
                     text=enabled ? "已开启"+(fallback ? (mockMarker ? "（允许无定位时模拟，带标记）" : "（允许无定位时模拟，隐藏标记）") : "") : "已关闭";
                     text+=!connected ? " · 未连接" : confirmed ? " · 已同步" : " · 等待同步";
+                    text+="\n"+profile.description();
                     if(enabled && fallback && !mockMarker)
                         text+="\n补发位置不带 Android 或信号台标记，探针会把它当作未标记位置，无法识别来源。";
                     if(enabled) text+="\n改写已有位置时不会增加或清除其模拟标记。";

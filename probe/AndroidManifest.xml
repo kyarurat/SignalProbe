@@ -19,7 +19,7 @@
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <application android:label="信号探针" android:icon="@drawable/probe" android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true">
-        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
+        <activity android:name="top.kyarurat.signalprobe.MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

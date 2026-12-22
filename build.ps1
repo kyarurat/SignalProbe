@@ -4,7 +4,8 @@
 param(
     [string] $ToolsDir = (Join-Path $PSScriptRoot '.tools'),
     [string] $DebugKeystore = $env:SIGNALLAB_DEBUG_KEYSTORE,
-    [switch] $PrepareOnly
+    [switch] $PrepareOnly,
+    [switch] $Peer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -91,9 +92,21 @@ try {
     } finally { $lock.ReleaseMutex() }
 } finally { $lock.Dispose() }
 
+function Write-PeerManifest([xml] $Xml, [string] $Path) {
+    # Both installations use the original Java class and query the same controller.
+    $ns = 'http://schemas.android.com/apk/res/android'
+    $app = $Xml.SelectSingleNode('/manifest/application')
+    if ($app.SelectSingleNode('activity').GetAttribute('name',$ns) -cne 'top.kyarurat.signalprobe.MainActivity') {
+        throw 'Peer builds require the fully qualified MainActivity class name.'
+    }
+    $Xml.DocumentElement.SetAttribute('package','top.kyarurat.signalprobe.peer')
+    [void]$app.SetAttribute('label',$ns,'信号探针 B')
+    $Xml.Save($Path)
+}
+
 function Build-SignalApk {
-    $Name = 'probe'
-    $sourceDir = Join-Path $PSScriptRoot $Name
+    $Name = if ($Peer) { 'probe-peer' } else { 'probe' }
+    $sourceDir = Join-Path $PSScriptRoot 'probe'
     $manifest = Join-Path $sourceDir 'AndroidManifest.xml'
     if (!(Test-Path -LiteralPath $manifest)) { throw "Missing $manifest" }
     [xml] $xml = Get-Content -LiteralPath $manifest -Raw -Encoding UTF8
@@ -107,6 +120,10 @@ function Build-SignalApk {
     $work = Join-Path $PSScriptRoot ".build/$Name/$([guid]::NewGuid().ToString('N'))"
     foreach ($sub in @('generated', 'classes', 'dex')) {
         [void][IO.Directory]::CreateDirectory((Join-Path $work $sub))
+    }
+    if ($Peer) {
+        $manifest = Join-Path $work 'AndroidManifest.xml'
+        Write-PeerManifest $xml $manifest
     }
     Write-Host "Building $Name (Android 36, minSdk $minApi)"
     $aapt = Join-Path $bt 'aapt2.exe'

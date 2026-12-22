@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
         LinearLayout head = row();
         head.setPadding(dp(18),dp(12),dp(18),dp(8));
         LinearLayout name = column();
-        name.addView(text("信号探针",25,INK,true));
+        name.addView(text(getTitle().toString(),25,INK,true));
         status = text("",13,JADE,false);
         name.addView(status);
         head.addView(name,weight());
