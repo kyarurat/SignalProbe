@@ -34,6 +34,7 @@ public final class MainActivity extends Activity {
             WHITE=0xffffffff, PAPER=0xfff2f5f7, AMBER=0xff944900;
     final Handler main = new Handler(Looper.getMainLooper());
     private RadioReadings radio;
+    MotionPanel motion;
     private SensorPanel sensors;
     private NetworkPanel network;
     private boolean foreground, selftest;
@@ -53,7 +54,7 @@ public final class MainActivity extends Activity {
             sensors.render(tab==SENSORS);
             status.setText((selftest ? "固定样本自检" : "前台采集") + "   ·   "
                     + sensors.summary());
-            main.postDelayed(this, 750);
+            main.postDelayed(this, selftest && motion.sampling() ? 500 : 750);
         }
     };
 
@@ -103,6 +104,7 @@ public final class MainActivity extends Activity {
         intro.addView(toggle);
         samples=text("",15,AMBER,false);
         intro.addView(samples);
+        motion=new MotionPanel(this,data);
         signals=column();
         data.addView(signals);
         radio=new RadioReadings(this,signals);
@@ -129,7 +131,7 @@ public final class MainActivity extends Activity {
         setIntent(intent);
         if (intent.getBooleanExtra("networkcheck",false)) {
             selectTab(NETWORK);
-        } else if (intent.hasExtra("selftest") || intent.hasExtra("locationcheck")) {
+        } else if (intent.hasExtra("selftest") || intent.hasExtra("locationcheck") || intent.hasExtra("motioncheck")) {
             switchTest(intent.getBooleanExtra("selftest",false));
             selectTab(RADIO);
         }
@@ -156,6 +158,7 @@ public final class MainActivity extends Activity {
         toggle.setText(selftest ? "退出自检，恢复实测" : "启动固定样本自检");
         samples.setVisibility(selftest ? View.VISIBLE : View.GONE);
         signals.setVisibility(selftest ? View.GONE : View.VISIBLE);
+        motion.activate(selftest,getIntent().getBooleanExtra("motioncheck",false));
         ticks=0;
         if (selftest) readSamples();
         else radio.start();
@@ -173,6 +176,7 @@ public final class MainActivity extends Activity {
         foreground=false;
         network.setActive(false);
         main.removeCallbacks(tick);
+        motion.pause();
         radio.stop();
         sensors.stop();
         super.onPause();
@@ -204,8 +208,10 @@ public final class MainActivity extends Activity {
         l.setLatitude(31.2304); l.setLongitude(121.4737); l.setAccuracy(10f);
         l.setAltitude(12); l.setTime(System.currentTimeMillis());
         l.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+        double lat=l.getLatitude(), lon=l.getLongitude();
+        motion.observe(true,l.getElapsedRealtimeNanos()/1_000_000L,lat,lon,false);
         gpsSample=String.format(Locale.US,"lat=%.6f lon=%.6f accuracy=%.1f",
-                l.getLatitude(),l.getLongitude(),l.getAccuracy());
+                lat,lon,l.getAccuracy());
         if (Build.VERSION.SDK_INT>=30) {
             android.location.GnssStatus.Builder gnss=new android.location.GnssStatus.Builder();
             for(int i=1;i<=8;i++) gnss.addSatellite(android.location.GnssStatus.CONSTELLATION_GPS,
@@ -235,6 +241,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void dump(String prefix,FileDescriptor fd,PrintWriter out,String[] args) {
         out.println(prefix+"PROBE_STATUS active="+foreground+" selftest="+selftest+" ticks="+ticks);
+        if (motion!=null) out.println(prefix+"PROBE_MOTION "+motion.status());
         if (network!=null) out.println(prefix+"PROBE_NETWORK "+network.status());
         if (sensors!=null) out.println(prefix+"PROBE_SENSORS "+sensors.counts());
         if (selftest) {

@@ -58,11 +58,11 @@ final class LocationProbe {
             if ("idle".equals(reason) || "paused".equals(reason) || "disabled".equals(reason)
                     || "stopped".equals(reason)) evidence=latestMarked=latestUnmarked=null;
         }
-        void accept(Location value) {
+        Evidence accept(Location value) {
             if (value==null) {
                 empty++;
                 clear("empty");
-                return;
+                return null;
             }
             boolean tagged=false;
             try {
@@ -78,12 +78,13 @@ final class LocationProbe {
             // make the previous callback look like a new fix.
             double lat=value.getLatitude(), lon=value.getLongitude();
             float accuracy=value.getAccuracy();
+            Evidence sample=null;
             if (elapsed>0 && elapsed<=received && lat>=-90 && lat<=90 && lon>=-180 && lon<=180
                     && (mock || tagged || (value.hasAccuracy() && Float.isFinite(accuracy) && accuracy>=0))) {
                 String screenText=(tagged ? "信号台模拟" : (mock ? "其他模拟来源" : "位置未带模拟标记"))
                         +String.format(Locale.US,"  ·  %.6f, %.6f\n精度 %.1f m",lat,lon,accuracy)
                         +(value.hasAltitude() ? String.format(Locale.US,"  ·  海拔 %.1f m",value.getAltitude()) : "");
-                Evidence sample=new Evidence(elapsed,mock,tagged,count(),screenText);
+                sample=new Evidence(elapsed,mock,tagged,count(),screenText,lat,lon);
                 if(evidence==null || elapsed>=evidence.time) evidence=sample;
                 // A subsequent normal fix must not erase a marked fix within the same
                 // 10-second window, even for a mixed batch from the same API.
@@ -93,6 +94,7 @@ final class LocationProbe {
             }
             syntheticFields=tagged ? String.format(Locale.US," lat=%.6f lon=%.6f accuracy=%.1f isMock=%b",
                     lat,lon,accuracy,mock) : "";
+            return sample;
         }
         int count() { return simulated+unmarked+empty; }
         String shortState() {
@@ -121,12 +123,15 @@ final class LocationProbe {
         final boolean mock, tagged;
         final int sequence;
         final String screenText; // Local UI only. Never include this field in diagnostic output.
-        Evidence(long time,boolean mock,boolean tagged,int sequence,String screenText) {
+        final double lat,lon;
+        Evidence(long time,boolean mock,boolean tagged,int sequence,String screenText,double lat,double lon) {
             this.time=time;
             this.mock=mock;
             this.tagged=tagged;
             this.sequence=sequence;
             this.screenText=screenText;
+            this.lat=lat;
+            this.lon=lon;
         }
     }
     static final class Detection {
@@ -299,7 +304,10 @@ final class LocationProbe {
             @Override public void onLocationChanged(Location location) {
                 if(this!=listener || !foreground || location==null) return;
                 if(stopped) { afterStop++; return; }
-                if("gps".equals(location.getProvider())) gps.updates.accept(location);
+                if("gps".equals(location.getProvider())) {
+                    Evidence sample=gps.updates.accept(location);
+                    if(sample!=null)app.motion.observe(false,sample.time,sample.lat,sample.lon,sample.tagged);
+                }
                 else if("network".equals(location.getProvider())) network.updates.accept(location);
                 else unexpected++;
             }
